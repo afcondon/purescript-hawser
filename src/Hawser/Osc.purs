@@ -1,5 +1,5 @@
--- | Messages as fixed-layout OSC packets: one bare message per datagram,
--- | the message's name as the address, and every field of a fixed width.
+-- | Messages as OSC packets: one bare message per datagram, the message's
+-- | name as the address, and the fields as its arguments in order.
 -- |
 -- | The rule for an arrival is the one `/link/anchor` set
 -- | (binnacle/conformance/LINK-ANCHOR.md):
@@ -7,7 +7,8 @@
 -- | 1. If the packet does not begin with the address, it is `Other`:
 -- |    somebody else's message, not an error, not counted.
 -- | 2. Otherwise, if the type tags are not exactly the described ones, or
--- |    the packet is not exactly the described length, it is refused.
+-- |    the arguments do not end exactly where the packet does, it is
+-- |    refused.
 -- | 3. Otherwise the fields are read and their rules applied.
 module Hawser.Osc
   ( Arrival(..)
@@ -23,15 +24,23 @@ module Hawser.Osc
   , refusalOf
   , oscString
   , mechanical
+  , Kind
+  , kind
+  , decodeAny
+  , tags
+  , values
   ) where
 
 import Prelude
 
+import Data.Argonaut.Core (Json)
 import Data.Array as Array
 import Data.Char (toCharCode)
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
 import Data.String.CodeUnits (toCharArray)
+import Data.Tuple (snd)
+import Hawser.Document as Document
 import Hawser.Message (Message(..), OscShape, Shape(..))
 
 data Arrival a
@@ -42,6 +51,7 @@ data Arrival a
   | Other
 
 derive instance Eq a => Eq (Arrival a)
+derive instance Functor Arrival
 
 verdictName :: forall a. Arrival a -> String
 verdictName = case _ of
@@ -74,7 +84,7 @@ describes (Message { shape: Shape shape }) = case shape.osc of
 layoutOf :: forall r. Message r -> OscShape r r
 layoutOf (Message { shape: Shape shape }) = case shape.osc of
   Just layout -> layout
-  Nothing -> { tags: "", width: 0, toBytes: const [], fromBytes: \_ _ -> Left "no-osc-layout" }
+  Nothing -> { tags: "", width: Just 0, toBytes: const [], extent: \at _ -> Just at, read: \_ _ -> Left "no-osc-layout" }
 
 address :: forall r. Message r -> Array Int
 address (Message { name }) = oscString name
@@ -86,8 +96,10 @@ addressLength = address >>> Array.length
 header :: forall r. Message r -> Array Int
 header described = address described <> oscString ("," <> (layoutOf described).tags)
 
-packetLength :: forall r. Message r -> Int
-packetLength described = Array.length (header described) + (layoutOf described).width
+-- | The length of every packet of this message, when its fields are all of
+-- | fixed size. A message with a string in it has no one length.
+packetLength :: forall r. Message r -> Maybe Int
+packetLength described = (layoutOf described).width <#> (_ + Array.length (header described))
 
 -- | The packet for a record that satisfies every rule. A producer sends
 -- | nothing else. The `Left` is the tag of the rule broken.
@@ -102,16 +114,19 @@ encodeUnchecked described record = header described <> (layoutOf described).toBy
 
 -- | Read one datagram.
 decode :: forall r. Message r -> Array Int -> Arrival r
-decode described@(Message { shape: Shape shape }) packet
-  | Array.take (addressLength described) packet /= address described = Other
-  | Array.take (Array.length (header described)) packet /= header described = Refuse "wrong-type-tags"
-  | Array.length packet /= packetLength described = Refuse "wrong-length"
-  | otherwise =
-      case (layoutOf described).fromBytes (Array.length (header described)) packet of
-        Left tag -> Refuse tag
-        Right record -> case shape.check record of
-          Just broken -> Refuse broken.tag
-          Nothing -> Accept record
+decode described@(Message { shape: Shape shape }) packet =
+  let
+    layout = layoutOf described
+    start = Array.length (header described)
+  in
+    if Array.take (addressLength described) packet /= address described then Other
+    else if Array.take start packet /= header described then Refuse "wrong-type-tags"
+    else if layout.extent start packet /= Just (Array.length packet) then Refuse "wrong-length"
+    else case layout.read start packet of
+      Left tag -> Refuse tag
+      Right { value } -> case shape.check value of
+        Just broken -> Refuse broken.tag
+        Nothing -> Accept value
 
 -- | A packet, and the verdict a reader must give it.
 type Case = { name :: String, bytes :: Array Int, expect :: String, why :: String }
@@ -138,3 +153,34 @@ mechanical described@(Message { name }) example =
   arguments = Array.drop (Array.length (header described)) good
   refused caseName bytes why = { name: caseName, bytes, expect: "refuse", why }
   other caseName bytes why = { name: caseName, bytes, expect: "other", why }
+
+-- | The type tags of a message, without the comma: `siiiih`.
+tags :: forall r. Message r -> String
+tags described = (layoutOf described).tags
+
+-- | A record's values in the order of its fields, as JSON, for a vector
+-- | file that a replayer in any language can read.
+values :: forall r. Message r -> r -> Array Json
+values (Message { shape: Shape shape }) record = map snd (shape.toJson record)
+
+-- | One message of a hand-written sum type: its address, its row in a
+-- | document, and how a packet at that address becomes a value of the sum.
+type Kind sum =
+  { name :: String
+  , tags :: String
+  , row :: String
+  , read :: Array Int -> Arrival sum
+  }
+
+kind :: forall r sum. Message r -> (r -> sum) -> Kind sum
+kind described@(Message { name }) construct =
+  { name, tags: tags described, row: Document.row described, read: decode described >>> map construct }
+
+-- | Read a packet as one of several kinds: the first that does not say
+-- | `Other`.
+decodeAny :: forall sum. Array (Kind sum) -> Array Int -> Arrival sum
+decodeAny kinds packet = case Array.uncons kinds of
+  Nothing -> Other
+  Just { head, tail } -> case head.read packet of
+    Other -> decodeAny tail packet
+    arrival -> arrival

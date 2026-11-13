@@ -40,13 +40,16 @@ import Hawser.Value (Broken, Value(..))
 -- | One field, as a document needs it.
 type FieldDoc = { key :: String, says :: String, meaning :: String }
 
--- | Fields laid end to end in an OSC packet. `fromBytes` is given the
--- | offset of its first byte and fails with a tag.
+-- | Fields laid end to end in an OSC packet. `extent` says where they end,
+-- | given where they start, or `Nothing` if the packet ends first. `read`
+-- | reads them from that start and fails with a tag. `width` is known when
+-- | every field is of fixed size.
 type OscShape r a =
   { tags :: String
-  , width :: Int
+  , width :: Maybe Int
   , toBytes :: r -> Array Int
-  , fromBytes :: Int -> Array Int -> Either String a
+  , extent :: Int -> Array Int -> Maybe Int
+  , read :: Int -> Array Int -> Either String { value :: a, next :: Int }
   }
 
 -- | Some of the fields of a record `r`, yielding an `a` when read. A whole
@@ -70,7 +73,13 @@ instance Functor (Shape r) where
     , toJson: shape.toJson
     , fromJson: shape.fromJson >>> map f
     , check: shape.check
-    , osc: shape.osc <#> \osc -> osc { fromBytes = \at packet -> f <$> osc.fromBytes at packet }
+    , osc: shape.osc <#> \osc ->
+        { tags: osc.tags
+        , width: osc.width
+        , toBytes: osc.toBytes
+        , extent: osc.extent
+        , read: \at packet -> osc.read at packet <#> \got -> { value: f got.value, next: got.next }
+        }
     }
 
 instance Apply (Shape r) where
@@ -87,9 +96,13 @@ instance Apply (Shape r) where
         two <- second.osc
         in
           { tags: one.tags <> two.tags
-          , width: one.width + two.width
+          , width: (+) <$> one.width <*> two.width
           , toBytes: \record -> one.toBytes record <> two.toBytes record
-          , fromBytes: \at packet -> one.fromBytes at packet <*> two.fromBytes (at + one.width) packet
+          , extent: \at packet -> one.extent at packet >>= \next -> two.extent next packet
+          , read: \at packet -> do
+              function <- one.read at packet
+              argument <- two.read function.next packet
+              pure { value: function.value argument.value, next: argument.next }
           }
     }
 
@@ -100,7 +113,7 @@ instance Applicative (Shape r) where
     , toJson: const []
     , fromJson: const (Right value)
     , check: const Nothing
-    , osc: Just { tags: "", width: 0, toBytes: const [], fromBytes: \_ _ -> Right value }
+    , osc: Just { tags: "", width: Just 0, toBytes: const [], extent: \at _ -> Just at, read: \at _ -> Right { value, next: at } }
     }
 
 -- | One field: its key, how to get it out of the record, what it holds,
@@ -121,7 +134,11 @@ field key get (Value value) meaning = Shape
       { tags: layout.tag
       , width: layout.width
       , toBytes: get >>> layout.toBytes
-      , fromBytes: \at packet -> note layout.unreadable (layout.fromBytes (Array.slice at (at + layout.width) packet))
+      , extent: layout.extent
+      , read: \at packet -> do
+          next <- note "wrong-length" (layout.extent at packet)
+          read <- note layout.unreadable (layout.fromBytes (Array.slice at next packet))
+          pure { value: read, next }
       }
   }
 

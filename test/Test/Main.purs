@@ -8,6 +8,7 @@ import Data.Argonaut.Core as Json
 import Data.Array as Array
 import Data.Either (Either(..), isRight)
 import Data.Foldable (for_)
+import Data.Maybe (Maybe(..))
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Console (log)
@@ -16,7 +17,7 @@ import Hawser.Document as Document
 import Hawser.Json as J
 import Hawser.Message (Message, field, message, recordOf)
 import Hawser.Osc as O
-import Hawser.Value (arrayOf, bytes, finite, notNegative, number, string, tableOf, whole)
+import Hawser.Value (arrayOf, bytes, finite, float32, int64, notNegative, number, string, tableOf, whole)
 
 type Port = { id :: String, name :: String }
 
@@ -52,6 +53,23 @@ tick = message "/test/tick" "A beat." $ { beat: _ } <$> field "beat" _.beat (fin
 
 jsonTick :: Message { beat :: Number }
 jsonTick = message "tick" "A beat." $ { beat: _ } <$> field "beat" _.beat (finite number) "the beat"
+
+type Note = { port :: String, pitch :: Int, level :: Number, at :: Number }
+
+note :: Message Note
+note = message "/test/note" "A note, with one of each OSC type that needs care." $
+  { port: _, pitch: _, level: _, at: _ }
+    <$> field "port" _.port string "a string, so the packet has no one length"
+    <*> field "pitch" _.pitch whole "an int32"
+    <*> field "level" _.level float32 "a binary32"
+    <*> field "at" _.at int64 "an int64"
+
+-- | 0.5 is exact in binary32; the time is the anchor's canonical one.
+noteExample :: Note
+noteExample = { port: "IAC Tidal", pitch: 60, level: 0.5, at: 1794326400000000.0 }
+
+notePacket :: Array Int
+notePacket = O.encodeUnchecked note noteExample
 
 kinds :: Array (J.Kind Frame)
 kinds = [ J.kind everything Everything, J.kind jsonTick Tick ]
@@ -94,7 +112,7 @@ main = do
           (\testCase -> expect ("json/" <> testCase.name) (isRight (J.decode "t" kinds testCase.text) == testCase.accept))
           jsonCases
         -- "/test/tick" is 10 characters, so 12 bytes; ",d" is 4; a double is 8.
-        <> expect "osc header" (O.addressLength tick == 12 && O.packetLength tick == 24)
+        <> expect "osc header" (O.addressLength tick == 12 && O.packetLength tick == Just 24)
         <> expect "osc packet"
           (packet == O.oscString "/test/tick" <> O.oscString ",d" <> [ 64, 96, 16, 0, 0, 0, 0, 0 ])
         <> expect "osc round trip" (O.decode tick packet == O.Accept { beat: 128.5 })
@@ -104,6 +122,33 @@ main = do
         <> expect "osc wrong tag"
           (O.decode tick (O.oscString "/test/tick" <> O.oscString ",f" <> [ 0, 0, 0, 0 ]) == O.Refuse "wrong-type-tags")
         <> expect "a JSON-only message has no OSC layout" (not (O.describes everything) && O.describes tick)
+        -- "/test/note" is 10 characters, so 12 bytes; ",sifh" is 8; then a
+        -- padded string, an int32, a binary32 and an int64.
+        <> expect "a string has no one length" (O.packetLength note == Nothing)
+        <> expect "osc string packet"
+          ( notePacket == O.oscString "/test/note" <> O.oscString ",sifh" <> O.oscString "IAC Tidal"
+              <> [ 0, 0, 0, 60 ]
+              <> [ 63, 0, 0, 0 ]
+              <> [ 0, 6, 95, 238, 43, 174, 224, 0 ]
+          )
+        <> expect "osc string round trip" (O.decode note notePacket == O.Accept noteExample)
+        <> expect "a name of four characters is padded by four NULs"
+          (O.decode note (O.encodeUnchecked note noteExample { port = "FH-2" }) == O.Accept noteExample { port = "FH-2" })
+        <> expect "non-ASCII names survive"
+          (O.decode note (O.encodeUnchecked note noteExample { port = "Café ♪" }) == O.Accept noteExample { port = "Café ♪" })
+        <> expect "a string with no terminator is refused"
+          (O.decode note (O.header note <> [ 73, 65, 67, 32 ]) == O.Refuse "wrong-length")
+        <> expect "a string padded with something other than NULs is refused"
+          ( O.decode note (O.header note <> [ 73, 0, 1, 0 ] <> Array.drop (Array.length (O.header note) + 12) notePacket)
+              == O.Refuse "malformed-string"
+          )
+        <> expect "a time past 2^53 is refused"
+          ( O.decode note (Array.take (Array.length notePacket - 8) notePacket <> [ 64, 0, 0, 0, 0, 0, 0, 0 ])
+              == O.Refuse "out-of-range"
+          )
+        <> Array.concatMap
+          (\testCase -> expect ("osc-note/" <> testCase.name) (O.verdictName (O.decode note testCase.bytes) == testCase.expect))
+          (O.mechanical note noteExample)
         <> Array.concatMap
           (\testCase -> expect ("osc/" <> testCase.name) (O.verdictName (O.decode tick testCase.bytes) == testCase.expect))
           oscCases
