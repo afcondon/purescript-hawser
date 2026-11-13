@@ -22,7 +22,7 @@ module Hawser.Value
   , bytes
   , finite
   , notNegative
-  , between
+  , within
   ) where
 
 import Prelude
@@ -215,5 +215,5 @@ notNegative zero tag = such tag "zero or more" (_ >= zero)
 
 -- | Within a range, ends included. The phrase for the document is made
 -- | from the ends as given.
-between :: forall a. Ord a => Show a => String -> a -> a -> Value a -> Value a
-between tag low high = such tag (show low <> " to " <> show high) (\value -> value >= low && value <= high)
+within :: forall a. Ord a => Show a => String -> a -> a -> Value a -> Value a
+within tag low high = such tag (show low <> " to " <> show high) (\value -> value >= low && value <= high)

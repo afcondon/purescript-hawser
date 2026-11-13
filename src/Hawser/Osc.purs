@@ -141,7 +141,7 @@ mechanical described@(Message { name }) example =
   , refused "address-only" (address described) "our address and then nothing"
   , refused "one-byte-short" (Array.take (Array.length good - 1) good) "one byte short"
   , refused "one-byte-over" (good <> [ 0 ]) "one byte long"
-  , refused "tags-doubled" (address described <> oscString ("," <> tags <> tags) <> arguments <> arguments) "every argument twice"
+  , refused "tags-doubled" (address described <> oscString ("," <> ownTags <> ownTags) <> arguments <> arguments) "every argument twice"
   , other "empty" [] "nothing at all"
   , other "no-terminator" (Array.take (Array.length (toCharArray name)) (address described)) "too short to hold the address"
   , other "longer-address" (oscString (name <> "x") <> Array.drop (addressLength described) good) "our address is a prefix of it"
@@ -149,7 +149,7 @@ mechanical described@(Message { name }) example =
   ]
   where
   good = encodeUnchecked described example
-  tags = (layoutOf described).tags
+  ownTags = (layoutOf described).tags
   arguments = Array.drop (Array.length (header described)) good
   refused caseName bytes why = { name: caseName, bytes, expect: "refuse", why }
   other caseName bytes why = { name: caseName, bytes, expect: "other", why }
