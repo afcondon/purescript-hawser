@@ -1,0 +1,26 @@
+# Hawser lowered to Erlang by purerl, to show it builds and behaves there.
+# argonaut-core and foreign-object are not in the purerl package set; the
+# ports in purescript-backends/purerl-ports are taken by path.
+package:
+  name: hawser-beam
+  dependencies:
+    - prelude
+    - arrays
+    - either
+    - tuples
+    - argonaut-core
+    - hawser
+workspace:
+  packageSet:
+    url: https://raw.githubusercontent.com/purerl/package-sets/erl-0.15.3-20220629/packages.json
+  extraPackages:
+    hawser:
+      path: ..
+    st:
+      path: ../../../purescript-backends/purerl-ports/st
+    foreign-object:
+      path: ../../../purescript-backends/purerl-ports/foreign-object
+    argonaut-core:
+      path: ../../../purescript-backends/purerl-ports/argonaut-core
+  backend:
+    cmd: "../../../purescript-backends/purerl-ports/node_modules/.bin/purs-backend-erl"

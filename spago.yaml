@@ -1,0 +1,31 @@
+# Hawser: a wire between two programs, described once as a PureScript value.
+# See README.md. Working name; nothing depends on it yet outside tests.
+package:
+  name: hawser
+  description: >
+    A wire described once: a message is a name and a list of typed fields.
+    From that one value come the encoder, a strict decoder, a document row
+    and the mechanical test cases, for tagged JSON and for fixed-layout OSC.
+    Builds on JavaScript and on the BEAM.
+  dependencies:
+    - argonaut-core
+    - arrays
+    - either
+    - foldable-traversable
+    - foreign-object
+    - integers
+    - maybe
+    - numbers
+    - prelude
+    - strings
+    - tuples
+  test:
+    main: Test.Main
+    dependencies:
+      - console
+      - effect
+      - exceptions
+
+workspace:
+  packageSet:
+    registry: 77.13.1

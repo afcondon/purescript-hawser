@@ -1,0 +1,7 @@
+output/
+.spago/
+node_modules/
+beam/output/
+beam/output-erl/
+beam/ebin/
+beam/.spago/
