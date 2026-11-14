@@ -15,6 +15,8 @@ module Hawser.Value
   , nullable
   , anyJson
   , schemaOf
+  , fromText
+  , toText
   , float32
   , int64
   , fixed
@@ -33,7 +35,9 @@ import Prelude
 
 import Data.Argonaut.Core (Json)
 import Data.Argonaut.Core as Json
+import Data.Argonaut.Parser (jsonParser)
 import Data.Array as Array
+import Data.Either (hush)
 import Data.Foldable (findMap)
 import Data.Int as Int
 import Data.Maybe (Maybe(..))
@@ -116,6 +120,19 @@ newtype Value a = Value
 
 schemaOf :: forall a. Value a -> Json
 schemaOf (Value value) = value.schema
+
+-- | Read a value from JSON text: its shape and its rules. For a body that
+-- | no operation reads for you, such as a declared failure's.
+fromText :: forall a. Value a -> String -> Maybe a
+fromText (Value value) written = do
+  parsed <- hush (jsonParser written)
+  read <- value.fromJson parsed
+  case value.check read of
+    Just _ -> Nothing
+    Nothing -> Just read
+
+toText :: forall a. Value a -> a -> String
+toText (Value value) = value.toJson >>> Json.stringify
 
 -- | `{"type": "string"}` and the like.
 typed :: String -> Json
