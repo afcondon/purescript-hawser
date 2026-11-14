@@ -46,7 +46,7 @@ fromHubKinds = [ J.kind wanted Wanted, ... ]
 A constructor missing from the `case` does not compile. One missing from
 the list fails a round-trip test.
 
-## Two transports
+## Three transports
 
 - **Tagged JSON** (`Hawser.Json`). One object per frame, the tag first,
   then the fields in the order described. Reading is strict: every
@@ -55,10 +55,20 @@ the list fails a round-trip test.
   message's name as the address. The verdict on an arrival is `Accept`,
   `Refuse` with a tag, or `Other`, by the rule `/link/anchor` set.
 
+- **Operations over HTTP** (`Hawser.Http`). An operation is a method, a
+  path, query parameters, a body, a reply and its declared failures,
+  described with the same applicative. From it: what a client sends
+  (`call`), what a server takes it for (`arrive`: `Accept`, `Refuse`,
+  `WrongMethod` or `Other`), the answer (`respond`), what a client makes of
+  an answer (`outcome`), a table row, and an OpenAPI 3.0 document
+  (`Hawser.OpenApi.document`). It opens no socket: a request is plain data.
+
 ## Field values
 
-`Hawser.Value`: `string`, `number`, `whole`, `arrayOf`, `tableOf`, and
-`recordOf` (in `Hawser.Message`). `such` adds a rule with a tag and a
+`Hawser.Value`: `string`, `boolean`, `number`, `whole`, `arrayOf`,
+`tableOf`, `nullable`, `anyJson`, and `recordOf` (in `Hawser.Message`). A
+field of a record is a `field`, or an `optional` one that a writer may
+leave out. Each value carries its JSON Schema. `such` adds a rule with a tag and a
 phrase; `named` gives a value the name a reader will recognise. `byte`,
 `bytes`, `finite` and `notNegative` are built from those.
 
@@ -73,8 +83,12 @@ Strings, arrays, tables and records have no fixed layout, and
   `music/helm/test/Hub/Cases.purs` and Glassbox.
 - **No rule across fields.** `/link/anchor` checks its fields in a stated
   order with a rule that spans them; it has not been described this way.
-- **No int64, no OSC strings or blobs, no optional fields.** None of the
-  three wires described so far needed them.
+- **No OSC blobs.**
+- **A reply is one type.** An operation's failures are declared and
+  checked for shape, but a client gets a failure's body as text; the one
+  failure so far that carries data (Amphora's stale move) is read by hand.
+- **A document does not list a record's fields.** A table row names a body
+  ("content to save"); the fields are in the OpenAPI file and the source.
 - **No code is generated for other languages.** Foreign ends replay
   vectors.
 
@@ -99,6 +113,8 @@ On purerl, `argonaut-core` and `foreign-object` come from
 |---|---|---|
 | `/link/peers`, `/clock/origin` | `music/live-coding/binnacle/test/Reference/Described.purs` | Binnacle's vectors, replayed in Rust, Erlang and Python |
 | The Helm hub, 19 messages | `music/helm/test/Hub/Protocol.purs` | `make conformance` in Helm |
+| The OSC that Diaphus and es9-daemon read, 18 messages | `music/live-coding/binnacle/wires/src/Wires/Daemons.purs` | Binnacle's vectors; Architeuthis encodes with the descriptions themselves, on the BEAM |
+| Amphora's HTTP API, 15 operations | `music/live-coding/amphora/api/src/Amphora/Api.purs` | A 45-step scenario replayed against the real server; an OpenAPI file |
 
-Both were first written by hand. Each description replaced its hand-written
+The first two were first written by hand. Each description replaced its hand-written
 version without changing a byte of the vector files.

@@ -9,8 +9,12 @@ module Hawser.Value
   , Broken
   , Layout
   , string
+  , boolean
   , number
   , whole
+  , nullable
+  , anyJson
+  , schemaOf
   , float32
   , int64
   , fixed
@@ -105,7 +109,17 @@ newtype Value a = Value
   , osc :: Maybe (Layout a)
   -- | JSON that is not this type, for making cases a reader must refuse.
   , wrong :: Array Json
+  -- | The shape as a JSON Schema, for an OpenAPI document. It says the
+  -- | type; a rule added with `such` is said in `says`, not here.
+  , schema :: Json
   }
+
+schemaOf :: forall a. Value a -> Json
+schemaOf (Value value) = value.schema
+
+-- | `{"type": "string"}` and the like.
+typed :: String -> Json
+typed name = Json.fromObject (Object.singleton "type" (Json.fromString name))
 
 -- | A string. In OSC, UTF-8 padded with NULs (`s`).
 string :: Value String
@@ -116,6 +130,49 @@ string = Value
   , check: const Nothing
   , osc: Just stringLayout
   , wrong: [ Json.fromNumber 3.0 ]
+  , schema: typed "string"
+  }
+
+-- | True or false. No OSC layout.
+boolean :: Value Boolean
+boolean = Value
+  { says: "true or false"
+  , toJson: Json.fromBoolean
+  , fromJson: Json.toBoolean
+  , check: const Nothing
+  , osc: Nothing
+  , wrong: [ Json.fromString "true" ]
+  , schema: typed "boolean"
+  }
+
+-- | A value or `null`. The field is still there; for one that may be
+-- | absent, see `Hawser.Message.optional`.
+nullable :: forall a. Value a -> Value (Maybe a)
+nullable (Value value) = Value
+  { says: value.says <> " or null"
+  , toJson: case _ of
+      Just present -> value.toJson present
+      Nothing -> Json.jsonNull
+  , fromJson: \json -> if Json.isNull json then Just Nothing else Just <$> value.fromJson json
+  , check: (_ >>= value.check)
+  , osc: Nothing
+  , wrong: value.wrong
+  -- OpenAPI 3.0's way of saying it.
+  , schema: case Json.toObject value.schema of
+      Just object -> Json.fromObject (Object.insert "nullable" (Json.fromBoolean true) object)
+      Nothing -> value.schema
+  }
+
+-- | Any JSON at all, passed through unread.
+anyJson :: Value Json
+anyJson = Value
+  { says: "any JSON"
+  , toJson: identity
+  , fromJson: Just
+  , check: const Nothing
+  , osc: Nothing
+  , wrong: []
+  , schema: Json.fromObject Object.empty
   }
 
 -- | A number. In OSC, a binary64 (`d`).
@@ -127,6 +184,7 @@ number = Value
   , check: const Nothing
   , osc: Just (fixed "d" 8 float64ToBytes float64FromBytes "non-finite-value")
   , wrong: [ Json.fromString "3" ]
+  , schema: typed "number"
   }
 
 -- | A whole number. In OSC, a signed 32-bit integer (`i`).
@@ -138,6 +196,7 @@ whole = Value
   , check: const Nothing
   , osc: Just (fixed "i" 4 int32ToBytes int32FromBytes "wrong-length")
   , wrong: [ Json.fromNumber 1.5, Json.fromString "1" ]
+  , schema: typed "integer"
   }
 
 -- | A number sent as a binary32 in OSC (`f`). What is read back is the
@@ -158,6 +217,7 @@ int64 = such "not-a-whole-number" "below 2^53 in size" inRange
       , check: const Nothing
       , osc: Just (fixed "h" 8 int64ToBytes int64FromBytes "out-of-range")
       , wrong: [ Json.fromString "1" ]
+      , schema: typed "integer"
       }
   )
   where
@@ -172,6 +232,7 @@ arrayOf (Value item) = Value
   , check: findMap item.check
   , osc: Nothing
   , wrong: [ Json.fromString "x" ] <> map (Array.singleton >>> Json.fromArray) (Array.take 1 item.wrong)
+  , schema: Json.fromObject (Object.fromFoldable [ Tuple "type" (Json.fromString "array"), Tuple "items" item.schema ])
   }
 
 -- | A JSON object used as a table from names to values, in the order given.
@@ -185,6 +246,7 @@ tableOf (Value item) = Value
   , osc: Nothing
   , wrong: [ Json.fromString "x" ]
       <> map (\bad -> Json.fromObject (Object.singleton "k" bad)) (Array.take 1 item.wrong)
+  , schema: Json.fromObject (Object.fromFoldable [ Tuple "type" (Json.fromString "object"), Tuple "additionalProperties" item.schema ])
   }
 
 -- | The same value under a name a reader will recognise.

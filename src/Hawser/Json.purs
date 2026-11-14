@@ -114,7 +114,7 @@ type Case = { name :: String, text :: String, accept :: Boolean, why :: String }
 mechanical :: forall r. String -> Message r -> r -> Array Case
 mechanical tag described@(Message { name, shape: Shape shape }) example =
   [ { name, text: Json.stringify good, accept: true, why: "a well-formed " <> name } ]
-    <> (shape.fields <#> \{ key } -> refused (name <> "-no-" <> key) (Object.delete key fields) (key <> " is required"))
+    <> (Array.filter _.required shape.fields <#> \{ key } -> refused (name <> "-no-" <> key) (Object.delete key fields) (key <> " is required"))
     <> Array.concatMap wrongType shape.wrong
     <> [ refused (name <> "-extra-field") (Object.insert "undeclared" (Json.fromBoolean true) fields) "no undeclared fields" ]
   where

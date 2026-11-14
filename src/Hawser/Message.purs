@@ -22,6 +22,7 @@ module Hawser.Message
   , OscShape
   , message
   , field
+  , optional
   , recordOf
   ) where
 
@@ -38,7 +39,7 @@ import Foreign.Object as Object
 import Hawser.Value (Broken, Value(..))
 
 -- | One field, as a document needs it.
-type FieldDoc = { key :: String, says :: String, meaning :: String }
+type FieldDoc = { key :: String, says :: String, meaning :: String, required :: Boolean, schema :: Json }
 
 -- | Fields laid end to end in an OSC packet. `extent` says where they end,
 -- | given where they start, or `Nothing` if the packet ends first. `read`
@@ -120,7 +121,7 @@ instance Applicative (Shape r) where
 -- | and a sentence saying what it means.
 field :: forall r a. String -> (r -> a) -> Value a -> String -> Shape r a
 field key get (Value value) meaning = Shape
-  { fields: [ { key, says: value.says, meaning } ]
+  { fields: [ { key, says: value.says, meaning, required: true, schema: value.schema } ]
   , wrong: [ Tuple key value.wrong ]
   , toJson: \record -> [ Tuple key (value.toJson (get record)) ]
   , fromJson: \object -> do
@@ -140,6 +141,28 @@ field key get (Value value) meaning = Shape
           read <- note layout.unreadable (layout.fromBytes (Array.slice at next packet))
           pure { value: read, next }
       }
+  }
+
+-- | A field that may be left out. A writer leaves it out when it has
+-- | nothing to say; a reader takes an absent field and a `null` alike as
+-- | `Nothing`. It has no place in an OSC packet.
+optional :: forall r a. String -> (r -> Maybe a) -> Value a -> String -> Shape r (Maybe a)
+optional key get (Value value) meaning = Shape
+  { fields: [ { key, says: value.says <> ", optional", meaning, required: false, schema: value.schema } ]
+  , wrong: [ Tuple key value.wrong ]
+  , toJson: \record -> case get record of
+      Just present -> [ Tuple key (value.toJson present) ]
+      Nothing -> []
+  , fromJson: \object -> case Object.lookup key object of
+      Nothing -> Right Nothing
+      Just json | Json.isNull json -> Right Nothing
+      Just json -> do
+        read <- note (key <> " is not a " <> value.says) (value.fromJson json)
+        case value.check read of
+          Just broken -> Left (key <> ": " <> broken.says)
+          Nothing -> Right (Just read)
+  , check: \record -> get record >>= value.check
+  , osc: Nothing
   }
 
 newtype Message r = Message
@@ -162,7 +185,15 @@ recordOf says (Shape shape) = Value
       else Nothing
   , check: shape.check
   , osc: Nothing
-  , wrong: [ Json.fromString "x", Json.fromObject Object.empty ]
+  , wrong: [ Json.fromString "x" ]
+  , schema: Json.fromObject
+      ( Object.fromFoldable
+          [ Tuple "type" (Json.fromString "object")
+          , Tuple "properties" (Json.fromObject (Object.fromFoldable (shape.fields <#> \described -> Tuple described.key described.schema)))
+          , Tuple "required" (Json.fromArray (map (_.key >>> Json.fromString) (Array.filter _.required shape.fields)))
+          , Tuple "additionalProperties" (Json.fromBoolean false)
+          ]
+      )
   }
   where
   keys = map _.key shape.fields
