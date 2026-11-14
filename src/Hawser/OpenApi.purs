@@ -28,6 +28,8 @@ type Info =
   , description :: String
   -- | Where the service is, such as `http://localhost:3024`.
   , server :: String
+  -- | The licence's SPDX name, such as `MIT`.
+  , license :: String
   }
 
 object :: Array (Tuple String Json) -> Json
@@ -43,7 +45,11 @@ document info operations = object
       [ Tuple "title" (string info.title)
       , Tuple "version" (string info.version)
       , Tuple "description" (string info.description)
+      , Tuple "license" (object [ Tuple "name" (string info.license) ])
       ]
+  -- Nothing described here asks who is calling. Said, so that a reader does
+  -- not have to infer it from a silence.
+  , Tuple "security" (Json.fromArray [])
   , Tuple "servers" (Json.fromArray [ object [ Tuple "url" (string info.server) ] ])
   , Tuple "paths" $ object
       ( templates <#> \template ->

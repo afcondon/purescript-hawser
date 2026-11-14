@@ -214,7 +214,7 @@ main = do
           (H.percentDecode (H.percentEncode "a/b c+né~") == Just "a/b c+né~" && H.percentEncode "a/b c+" == "a%2Fb%20c%2B")
         <> expect "a stray percent does not decode" (H.percentDecode "50%" == Nothing && H.percentDecode "%zz" == Nothing)
         <> expect "an OpenAPI document has the path and the method"
-          ( ( Json.toObject (OpenApi.document { title: "t", version: "1", description: "d", server: "http://x" } [ H.operation rename ])
+          ( ( Json.toObject (OpenApi.document { title: "t", version: "1", description: "d", server: "http://x", license: "MIT" } [ H.operation rename ])
                 >>= Object.lookup "paths"
                 >>= Json.toObject
                 >>= Object.lookup "/things/{thing}/names/{path}"
