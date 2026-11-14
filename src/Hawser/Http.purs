@@ -46,6 +46,10 @@ module Hawser.Http
   , arrive
   , Answer
   , respond
+  , Handler
+  , handle
+  , Routed(..)
+  , dispatch
   , Outcome(..)
   , outcome
   , Operation
@@ -386,6 +390,52 @@ type Answer = { status :: Int, contentType :: String, body :: String }
 respond :: forall request reply. Endpoint request reply -> reply -> Answer
 respond (Endpoint { reply: Reply reply }) value =
   { status: 200, contentType: reply.contentType, body: reply.write value }
+
+-- | One operation as a server carries it out: what it takes a request for,
+-- | and, if the request is its own, the answer still to be worked out.
+type Handler m = Wire -> Arrival (m Answer)
+
+-- | Carry out an operation. The work is given the request as described and
+-- | gives back the reply, or an answer of its own for a failure.
+handle :: forall request reply m. Functor m => Endpoint request reply -> (request -> m (Either Answer reply)) -> Handler m
+handle described work wire = arrive described wire <#> \request ->
+  work request <#> case _ of
+    Right reply -> respond described reply
+    Left answer -> answer
+
+-- | What a server does with a request, given every operation it has.
+data Routed m
+  -- | An operation took it.
+  = Run (m Answer)
+  -- | It is an operation's, and not usable: answer 400 with the sentence.
+  | Unusable400 String
+  -- | Its path is an operation's, under a method none of them has: 405.
+  | NoSuchMethod
+  -- | Its path is nobody's: 404.
+  | Nowhere
+
+-- | The first operation that accepts the request; failing that, the first
+-- | that says the request is its own and unusable; failing that, whether
+-- | any knows the path at all.
+dispatch :: forall m. Array (Handler m) -> Wire -> Routed m
+dispatch handlers wire =
+  let
+    arrivals = handlers <#> \handler -> handler wire
+  in
+    case Array.findMap accepted arrivals, Array.findMap refused arrivals of
+      Just work, _ -> Run work
+      _, Just why -> Unusable400 why
+      _, _ -> if Array.any wrongMethod arrivals then NoSuchMethod else Nowhere
+  where
+  accepted = case _ of
+    Accept work -> Just work
+    _ -> Nothing
+  refused = case _ of
+    Refuse why -> Just why
+    _ -> Nothing
+  wrongMethod = case _ of
+    WrongMethod -> true
+    _ -> false
 
 -- | What a client makes of an answer.
 data Outcome a
