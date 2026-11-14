@@ -1,0 +1,13 @@
+# Hawser.Fetch: a described HTTP operation, asked with the platform's
+# `fetch` (a browser, or Node 18 and later). Apart from Hawser itself
+# because it has JavaScript in it and Hawser builds on the BEAM too.
+package:
+  name: hawser-fetch
+  dependencies:
+    - aff
+    - effect
+    - either
+    - exceptions
+    - functions
+    - hawser
+    - prelude
