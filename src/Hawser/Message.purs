@@ -24,6 +24,7 @@ module Hawser.Message
   , field
   , optional
   , recordOf
+  , openRecordOf
   ) where
 
 import Prelude
@@ -197,3 +198,28 @@ recordOf says (Shape shape) = Value
   }
   where
   keys = map _.key shape.fields
+
+-- | A record that may grow: a JSON object with at least these keys. A
+-- | reader takes the fields described and ignores any other, so a writer
+-- | can add a field without breaking a reader built before it.
+-- |
+-- | For a document read across machines that are not updated together.
+-- | Where both ends change at once, `recordOf` is the better choice: it
+-- | refuses what was not declared, which is how a misspelt key is caught.
+openRecordOf :: forall r. String -> Shape r r -> Value r
+openRecordOf says (Shape shape) = Value
+  { says
+  , toJson: shape.toJson >>> Object.fromFoldable >>> Json.fromObject
+  , fromJson: Json.toObject >=> (shape.fromJson >>> hush)
+  , check: shape.check
+  , osc: Nothing
+  , wrong: [ Json.fromString "x" ]
+  , schema: Json.fromObject
+      ( Object.fromFoldable
+          [ Tuple "type" (Json.fromString "object")
+          , Tuple "properties" (Json.fromObject (Object.fromFoldable (shape.fields <#> \described -> Tuple described.key described.schema)))
+          , Tuple "required" (Json.fromArray (map (_.key >>> Json.fromString) (Array.filter _.required shape.fields)))
+          , Tuple "additionalProperties" (Json.fromBoolean true)
+          ]
+      )
+  }

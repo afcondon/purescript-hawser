@@ -17,10 +17,10 @@ import Foreign.Object as Object
 import Hawser.Document as Document
 import Hawser.Http as H
 import Hawser.Json as J
-import Hawser.Message (Message, field, message, optional, recordOf)
+import Hawser.Message (Message, field, message, openRecordOf, optional, recordOf)
 import Hawser.OpenApi as OpenApi
 import Hawser.Osc as O
-import Hawser.Value (arrayOf, boolean, bytes, finite, float32, int64, notNegative, number, string, such, tableOf, whole)
+import Hawser.Value (Value, fromText, toText, arrayOf, boolean, bytes, finite, float32, int64, notNegative, number, string, such, tableOf, whole)
 
 type Port = { id :: String, name :: String }
 
@@ -213,6 +213,12 @@ main = do
         <> expect "percent-decoding reverses encoding"
           (H.percentDecode (H.percentEncode "a/b c+né~") == Just "a/b c+né~" && H.percentEncode "a/b c+" == "a%2Fb%20c%2B")
         <> expect "a stray percent does not decode" (H.percentDecode "50%" == Nothing && H.percentDecode "%zz" == Nothing)
+        <> expect "an open record ignores a field it was not told of"
+          (fromText growing "{\"id\":\"a\",\"later\":true}" == Just { id: "a", note: Nothing })
+        <> expect "an open record still needs its own fields" (fromText growing "{\"later\":true}" == Nothing)
+        <> expect "an open record still checks a field's type" (fromText growing "{\"id\":3}" == Nothing)
+        <> expect "an open record writes only what it describes" (toText growing { id: "a", note: Nothing } == "{\"id\":\"a\"}")
+        <> expect "a closed record refuses the same field" (fromText closed "{\"id\":\"a\",\"later\":true}" == Nothing)
         <> expect "an OpenAPI document has the path and the method"
           ( ( Json.toObject (OpenApi.document { title: "t", version: "1", description: "d", server: "http://x", license: "MIT" } [ H.operation rename ])
                 >>= Object.lookup "paths"
@@ -232,6 +238,14 @@ main = do
   unless (Array.null failures) (throw "Hawser disagrees with its own cases")
   where
   expect label holds = if holds then [] else [ label ]
+  growing :: Value { id :: String, note :: Maybe String }
+  growing = openRecordOf "a record that may grow" $ { id: _, note: _ }
+    <$> field "id" _.id string "its id"
+    <*> optional "note" _.note string "a note"
+  closed :: Value { id :: String, note :: Maybe String }
+  closed = recordOf "a closed record" $ { id: _, note: _ }
+    <$> field "id" _.id string "its id"
+    <*> optional "note" _.note string "a note"
   renameWire = { method: "POST", path: [ "things", "a", "names", "x" ], query: [ Tuple "by" "me" ], body: "{\"name\":\"n\"}" }
   isRefused = case _ of
     H.Refuse _ -> true

@@ -66,7 +66,9 @@ the list fails a round-trip test.
 ## Field values
 
 `Hawser.Value`: `string`, `boolean`, `number`, `whole`, `arrayOf`,
-`tableOf`, `nullable`, `anyJson`, and `recordOf` (in `Hawser.Message`). A
+`tableOf`, `nullable`, `anyJson`, and `recordOf` and `openRecordOf` (in
+`Hawser.Message`; an open record's reader ignores fields it was not told
+of, for a document read across machines that are not updated together). A
 field of a record is a `field`, or an `optional` one that a writer may
 leave out. Each value carries its JSON Schema. `such` adds a rule with a tag and a
 phrase; `named` gives a value the name a reader will recognise. `byte`,
@@ -114,6 +116,7 @@ On purerl, `argonaut-core` and `foreign-object` come from
 | `/link/peers`, `/clock/origin` | `music/live-coding/binnacle/test/Reference/Described.purs` | Binnacle's vectors, replayed in Rust, Erlang and Python |
 | The Helm hub, 19 messages | `music/helm/test/Hub/Protocol.purs` | `make conformance` in Helm |
 | The OSC that Diaphus and es9-daemon read, 18 messages | `music/live-coding/binnacle/wires/src/Wires/Daemons.purs` | Binnacle's vectors; Architeuthis encodes with the descriptions themselves, on the BEAM |
+| Bosun's `/state`, one document of four records | `ShapedSteer/bosun/protocol/src/Bosun/Protocol/State.purs` | 15 documents read and printed on node and on the BEAM (`beam/conformance.sh`), five of them the answers of running supervisors |
 | Amphora's HTTP API, 15 operations | `music/live-coding/amphora/api/src/Amphora/Api.purs` | A 45-step scenario replayed against the real server; an OpenAPI file |
 
 The first two were first written by hand. Each description replaced its hand-written
