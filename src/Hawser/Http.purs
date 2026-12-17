@@ -38,8 +38,11 @@ module Hawser.Http
   , text
   , Failure
   , failure
-  , Endpoint(..)
+  , Endpoint
   , endpoint
+  , endpointName
+  , endpointMeaning
+  , endpointMethod
   , call
   , target
   , Arrival(..)
@@ -339,6 +342,16 @@ endpoint
   -> Array Failure
   -> Endpoint request reply
 endpoint name meaning method request reply failures = Endpoint { name, meaning, method, request, reply, failures }
+
+-- | Its name for programs, such as `getContent`.
+endpointName :: forall request reply. Endpoint request reply -> String
+endpointName (Endpoint described) = described.name
+
+endpointMeaning :: forall request reply. Endpoint request reply -> String
+endpointMeaning (Endpoint described) = described.meaning
+
+endpointMethod :: forall request reply. Endpoint request reply -> Method
+endpointMethod (Endpoint described) = described.method
 
 -- | What a client sends. The `Left` is the tag of the rule the request
 -- | breaks; a client sends nothing then.
