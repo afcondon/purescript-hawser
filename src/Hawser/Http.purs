@@ -76,7 +76,12 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Foreign.Object as Object
 import Hawser.Bytes (utf8FromBytes, utf8ToBytes)
-import Hawser.Value (Broken, Value(..))
+import Hawser.Codec (check, readJson, readText, writeJson)
+import Hawser.Refusal (Refusal, printRefusal, reasonOf)
+import Hawser.Refusal as Refusal
+import Hawser.Says (says)
+import Hawser.Schema (schemaOf)
+import Hawser.Value (Broken, Value)
 
 data Method = Get | Post | Delete
 
@@ -242,20 +247,26 @@ optionalParam name get meaning = Request
 
 -- | The body, as JSON.
 body :: forall r b. (r -> b) -> Value b -> Request r b
-body get (Value value) = Request
+body get value = Request
   { parts: []
   , params: []
-  , body: Just { says: value.says, schema: value.schema }
-  , write: \record -> { path: [], query: [], body: Just (value.toJson (get record)) }
+  , body: Just { says: says value, schema: schemaOf value }
+  , write: \record -> { path: [], query: [], body: Just (writeJson value (get record)) }
   , read: \reading -> case jsonParser reading.body of
       Left _ -> Left (Unusable "the body is not JSON")
-      Right parsed -> case value.fromJson parsed of
-        Nothing -> Left (Unusable ("the body is not a " <> value.says))
-        Just read -> case value.check read of
-          Just broken -> Left (Unusable broken.says)
-          Nothing -> Right { value: read, path: reading.path }
-  , check: get >>> value.check
+      Right parsed -> case readJson value parsed of
+        Left refused -> Left (Unusable (bodySentence refused))
+        Right read -> Right { value: read, path: reading.path }
+  , check: get >>> check value >>> map brokenOf
   }
+  where
+  bodySentence refused = case reasonOf refused of
+    Refusal.Breaks rule | Array.null (Refusal.pathOf refused) -> rule.says
+    _ -> "the body is not a " <> says value <> ": " <> printRefusal refused
+
+-- | The rule a refusal names, as a request's check gives it.
+brokenOf :: Refusal -> Broken
+brokenOf refused = { tag: Refusal.refusalTag refused, says: printRefusal refused }
 
 -- | What a successful answer carries.
 newtype Reply a = Reply
@@ -267,17 +278,12 @@ newtype Reply a = Reply
   }
 
 json :: forall a. Value a -> Reply a
-json (Value value) = Reply
-  { says: value.says
+json value = Reply
+  { says: says value
   , contentType: "application/json"
-  , schema: value.schema
-  , write: value.toJson >>> Json.stringify
-  , read: \replied -> do
-      parsed <- hush (jsonParser replied)
-      read <- value.fromJson parsed
-      case value.check read of
-        Just _ -> Nothing
-        Nothing -> Just read
+  , schema: schemaOf value
+  , write: writeJson value >>> Json.stringify
+  , read: readText value >>> hush
   }
 
 -- | Exactly this text, and nothing to learn from it.
@@ -302,14 +308,14 @@ type Failure =
   }
 
 failure :: forall e. Int -> String -> Value e -> Failure
-failure status meaning (Value value) =
+failure status meaning value =
   { status
   , meaning
-  , says: value.says
-  , schema: value.schema
-  , accepts: \replied -> case hush (jsonParser replied) >>= value.fromJson of
-      Just _ -> true
-      Nothing -> false
+  , says: says value
+  , schema: schemaOf value
+  , accepts: \replied -> case readText value replied of
+      Right _ -> true
+      Left _ -> false
   }
 
 newtype Endpoint request reply = Endpoint

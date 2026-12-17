@@ -13,6 +13,9 @@ import Hawser.Json as J
 import Hawser.Message (Message, field, message)
 import Hawser.Osc as O
 import Hawser.Value (bytes, finite, float32, int64, number, string, tableOf, whole)
+import Data.Maybe (Maybe(..))
+import Test.Golden as Golden
+import Test.Golden.Expected as Expected
 
 type Sent = { port :: String, payload :: Array Int, by :: String, holders :: Array (Tuple String Int) }
 
@@ -87,6 +90,9 @@ failures =
       (O.decode tick (O.header tick <> [ 127, 248, 0, 0, 0, 0, 0, 0 ]) == O.Refuse "non-finite-value")
     <> expect "an infinity on the wire is refused"
       (O.decode tick (O.header tick <> [ 127, 240, 0, 0, 0, 0, 0, 0 ]) == O.Refuse "non-finite-value")
+    -- The same corpus the JavaScript test holds to the same lines.
+    <> expect ("the golden corpus has " <> show (Array.length Golden.lines) <> " lines") (Array.length Golden.lines == Array.length Expected.lines)
+    <> Array.catMaybes (Array.zipWith (\got wanted -> if got == wanted then Nothing else Just ("golden: was " <> wanted <> "\n      is  " <> got)) Golden.lines Expected.lines)
   where
   written = Json.stringify (J.encode "t" sent example)
   packet = O.encodeUnchecked tick { beat: 128.5 }

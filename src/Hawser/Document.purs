@@ -12,17 +12,17 @@ import Prelude
 import Data.Maybe (Maybe(..))
 import Data.String (Pattern(..))
 import Data.String as String
-import Hawser.Message (Message(..), Shape(..))
+import Hawser.Message (Message, fieldsOf, messageMeaning, messageName, messageShape)
 
 -- | "`port` name, `by` string".
 fieldsCell :: forall r. Message r -> String
-fieldsCell (Message { shape: Shape shape }) =
-  String.joinWith "; " (shape.fields <#> \field -> "`" <> field.key <> "` " <> field.says)
+fieldsCell described =
+  String.joinWith "; " (fieldsOf (messageShape described) <#> \field -> "`" <> field.key <> "` " <> field.says)
 
 -- | One row: the name, the fields, the meaning.
 row :: forall r. Message r -> String
-row described@(Message { name, meaning }) =
-  "| `" <> name <> "` | " <> fieldsCell described <> " | " <> meaning <> " |"
+row described =
+  "| `" <> messageName described <> "` | " <> fieldsCell described <> " | " <> messageMeaning described <> " |"
 
 -- | A table under a heading for its first column.
 table :: String -> Array String -> String

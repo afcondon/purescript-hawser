@@ -2,8 +2,9 @@
 -- |
 -- | This is for clients written in other languages and for the standard
 -- | tools (validators, viewers, client generators). It says less than the
--- | description does: a rule added with `such` appears only in a field's
--- | sentence, and a path parameter that takes every remaining segment
+-- | description does: a rule's limits are in the schema (`minimum`,
+-- | `maximum`, `minItems`), but a rule that is only a test (`such`) appears
+-- | only in a field's sentence, and a path parameter that takes every remaining segment
 -- | (`Hawser.Http.rest`) is written as an ordinary one with a note, because
 -- | OpenAPI has no way to say it.
 module Hawser.OpenApi

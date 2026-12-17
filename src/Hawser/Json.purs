@@ -26,43 +26,48 @@ import Data.Maybe (Maybe(..))
 import Data.Tuple (Tuple(..))
 import Foreign.Object (Object)
 import Foreign.Object as Object
+import Data.Const (Const(..))
+import Data.Newtype (unwrap)
+import Hawser.Codec (keysOf, readFields, wrongOf, writeFields)
+import Hawser.Description (FieldInterpreter, runShape)
 import Hawser.Document as Document
-import Hawser.Message (Message(..), Shape(..))
+import Hawser.Message (Message, messageName, messageShape)
+import Hawser.Refusal (Reason(Undeclared), Refusal(..), Step(..), printRefusal)
 
 -- | The frame for a message: the tag first, then the fields in the order
 -- | they were described.
 encode :: forall r. String -> Message r -> r -> Json
-encode tag (Message { name, shape: Shape shape }) record =
-  Json.fromObject (Object.fromFoldable (Array.cons (Tuple tag (Json.fromString name)) (shape.toJson record)))
+encode tag described record =
+  Json.fromObject (Object.fromFoldable (Array.cons (Tuple tag (Json.fromString (messageName described))) (writeFields (messageShape described) record)))
 
 -- | Strict: every described field, of its type and satisfying its rule,
--- | and no field that was not described.
-decodeFields :: forall r. String -> Message r -> Object Json -> Either String r
-decodeFields tag (Message { shape: Shape shape }) object =
+-- | and no field that was not described. A refusal says where.
+decodeFields :: forall r. String -> Message r -> Object Json -> Either Refusal r
+decodeFields tag described object =
   case Array.find (\key -> key /= tag && not (Array.elem key keys)) (Object.keys object) of
-    Just extra -> Left ("an undeclared field, " <> extra)
-    Nothing -> shape.fromJson object
+    Just extra -> Left (Refusal [ Key extra ] Undeclared)
+    Nothing -> readFields (messageShape described) object
   where
-  keys = map _.key shape.fields
+  keys = keysOf (messageShape described)
 
 -- | One message of a hand-written sum type: its name, and how a frame of
 -- | that name becomes a value of the sum.
-type Kind sum =
+newtype Kind sum = Kind
   { name :: String
   -- | Its row in a document's table.
   , row :: String
-  , read :: String -> Object Json -> Either String sum
+  , read :: String -> Object Json -> Either Refusal sum
   }
 
 kind :: forall r sum. Message r -> (r -> sum) -> Kind sum
-kind described@(Message { name }) construct =
-  { name, row: Document.row described, read: \tag object -> construct <$> decodeFields tag described object }
+kind described construct = Kind
+  { name: messageName described, row: Document.row described, read: \tag object -> construct <$> decodeFields tag described object }
 
 kindName :: forall sum. Kind sum -> String
-kindName = _.name
+kindName (Kind described) = described.name
 
 kindRow :: forall sum. Kind sum -> String
-kindRow = _.row
+kindRow (Kind described) = described.row
 
 -- | Which message an encoded frame is: the value of its tag.
 nameOf :: String -> Json -> String
@@ -77,9 +82,18 @@ data Failure
   | NotAnObject
   | NoTag
   | UnknownKind String
-  | Malformed String String
+  -- | A frame of a kind we know, refused: the kind, and where and why.
+  | Malformed String Refusal
 
 derive instance Eq Failure
+
+instance Show Failure where
+  show = case _ of
+    NotJson why -> "(NotJson " <> show why <> ")"
+    NotAnObject -> "NotAnObject"
+    NoTag -> "NoTag"
+    UnknownKind name -> "(UnknownKind " <> show name <> ")"
+    Malformed name refused -> "(Malformed " <> show name <> " " <> show refused <> ")"
 
 failureText :: Failure -> String
 failureText = case _ of
@@ -87,7 +101,7 @@ failureText = case _ of
   NotAnObject -> "not an object"
   NoTag -> "no tag"
   UnknownKind name -> "an unknown kind, " <> name
-  Malformed name why -> name <> ": " <> why
+  Malformed name refused -> name <> ": " <> printRefusal refused
 
 -- | Read a frame as one of several kinds.
 decode :: forall sum. String -> Array (Kind sum) -> String -> Either Failure sum
@@ -98,9 +112,9 @@ decode tag kinds text =
       Nothing -> Left NotAnObject
       Just object -> case Object.lookup tag object >>= Json.toString of
         Nothing -> Left NoTag
-        Just name -> case Array.find (\candidate -> candidate.name == name) kinds of
+        Just name -> case Array.find (\(Kind candidate) -> candidate.name == name) kinds of
           Nothing -> Left (UnknownKind name)
-          Just found -> case found.read tag object of
+          Just (Kind found) -> case found.read tag object of
             Left why -> Left (Malformed name why)
             Right value -> Right value
 
@@ -112,12 +126,21 @@ type Case = { name :: String, text :: String, accept :: Boolean, why :: String }
 -- | the wrong type; and one field too many. A reader is checked against
 -- | them; they are not computed from any reader.
 mechanical :: forall r. String -> Message r -> r -> Array Case
-mechanical tag described@(Message { name, shape: Shape shape }) example =
+mechanical tag described example =
   [ { name, text: Json.stringify good, accept: true, why: "a well-formed " <> name } ]
-    <> (Array.filter _.required shape.fields <#> \{ key } -> refused (name <> "-no-" <> key) (Object.delete key fields) (key <> " is required"))
-    <> Array.concatMap wrongType shape.wrong
+    <> (required <#> \key -> refused (name <> "-no-" <> key) (Object.delete key fields) (key <> " is required"))
+    <> Array.concatMap wrongType wrong
     <> [ refused (name <> "-extra-field") (Object.insert "undeclared" (Json.fromBoolean true) fields) "no undeclared fields" ]
   where
+  name = messageName described
+  required = (unwrap (runShape cases (messageShape described))).required
+  wrong = (unwrap (runShape cases (messageShape described))).wrong
+  cases :: FieldInterpreter r (Const { required :: Array String, wrong :: Array (Tuple String (Array Json)) })
+  cases =
+    { required: \field -> Const { required: [ field.key ], wrong: [ Tuple field.key (wrongOf field.value) ] }
+    , optional: \field -> Const { required: [], wrong: [ Tuple field.key (wrongOf field.value) ] }
+    , defaulted: \field -> Const { required: [], wrong: [ Tuple field.key (wrongOf field.value) ] }
+    }
   good = encode tag described example
   fields = case Json.toObject good of
     Just object -> object
@@ -125,4 +148,4 @@ mechanical tag described@(Message { name, shape: Shape shape }) example =
   refused caseName object why = { name: caseName, text: Json.stringify (Json.fromObject object), accept: false, why }
   wrongType (Tuple key wrongs) = case Array.head wrongs of
     Nothing -> []
-    Just wrong -> [ refused (name <> "-" <> key <> "-wrong-type") (Object.insert key wrong fields) (key <> " of another type") ]
+    Just bad -> [ refused (name <> "-" <> key <> "-wrong-type") (Object.insert key bad fields) (key <> " of another type") ]

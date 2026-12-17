@@ -10,11 +10,13 @@ package:
   dependencies:
     - argonaut-core
     - arrays
+    - const
     - either
     - foldable-traversable
     - foreign-object
     - integers
     - maybe
+    - newtype
     - numbers
     - prelude
     - strings
