@@ -12,6 +12,13 @@
 -- | `maximum`, `notNegative` gives `minimum`, `bytes` gives `minItems`. A
 -- | rule that is only a test (`such`) appears in the phrase and not here.
 -- | Words give `enum`; a field with a default gives `default`.
+-- |
+-- | A schema says what a writer writes. A reader is more lenient in one
+-- | place: it takes `null` for an optional field as if the field were left
+-- | out, which a writer never does, so the schema does not allow it.
+-- | (Checked against ajv 8's 2020-12 validator: every written example of
+-- | the test corpus validates, and on frames and nested values the
+-- | schema's verdict is the reader's, except for that `null`.)
 module Hawser.Schema
   ( Dialect(..)
   , schemaOf
