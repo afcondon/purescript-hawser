@@ -2,9 +2,7 @@
 
 A wire between two programs, described once as a PureScript value.
 
-Step 2 of `docs/kb/plans/wire-declarations.md`. A hawser is the heavy
-rope that ties a ship to something else. The name is still a working name:
-see "The name" below.
+A hawser is the heavy rope that ties a ship to something else.
 
 ## The idea
 
@@ -183,23 +181,11 @@ On purerl, `argonaut-core` and `foreign-object` come from
 The first two were first written by hand. Each description replaced its hand-written
 version without changing a byte of the vector files.
 
-## The name
+## What the registry package covers
 
-"Hawser" is free in the PureScript registry, npm, Hackage and Hex, and
-taken on crates.io and PyPI by unrelated projects; a Docker agent called
-Hawser owns the search results. A registry name is permanent. Decide it
-before the first publish (`spago.yaml` has the `publish` block ready, at
-0.1.0, and nothing has been published).
-
-## Publishing, not yet done
-
-The package is ready to publish from the root: MIT `LICENSE`, `publish`
-block, ranges on every dependency, clean under
-`spago build --pedantic-packages`. Two things stand in the way:
-
-- `hawser-fetch` (`fetch/`) shares the repository. The registry publishes
-  only a repository's root package, so it needs a repository of its own
-  (taking `hawser` by range), or stays unpublished and taken by path.
-- On the BEAM, `argonaut-core` and `foreign-object` come from the
-  unpublished `purescript-backends/purerl-ports`. A registry release is a
-  JavaScript release; purerl users still need those ports.
+- `hawser` is the root package and the one in the registry.
+  `hawser-fetch` (`fetch/`) shares this repository and is not published:
+  take it by path until it has a repository of its own.
+- On the BEAM, `argonaut-core` and `foreign-object` come from ports that
+  are not yet published. The registry release is a JavaScript release;
+  purerl users still need those ports.
