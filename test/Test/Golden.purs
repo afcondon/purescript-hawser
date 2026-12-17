@@ -3,7 +3,7 @@
 -- | as they were before the description became data (2026-12-17); the test
 -- | asks for them unchanged. A change to a wire shows up here as a line that
 -- | differs.
-module Test.Golden (lines) where
+module Test.Golden (lines, Sample(..), sample, samples, everything, example, note, noteExample, nested, Nested, Note, Everything, Port) where
 
 import Prelude
 
@@ -17,7 +17,7 @@ import Data.Tuple (Tuple(..))
 import Hawser.Document as Document
 import Hawser.Http as H
 import Hawser.Json as J
-import Hawser.Message (Message, field, message, openRecordOf, optional, recordOf)
+import Hawser.Message (Message, Shape, field, message, openRecordOf, optional, recordOf)
 import Hawser.OpenApi as OpenApi
 import Hawser.Osc as O
 import Hawser.Value (Value, anyJson, arrayOf, boolean, byte, bytes, finite, float32, fromText, int64, named, notNegative, nullable, number, schemaOf, string, such, tableOf, toText, whole, within)
@@ -43,7 +43,10 @@ port = recordOf "{id, name}" $ { id: _, name: _ }
   <*> field "name" _.name string "its name"
 
 everything :: Message Everything
-everything = message "everything" "One of each kind of field." $
+everything = message "everything" "One of each kind of field." everythingShape
+
+everythingShape :: Shape Everything Everything
+everythingShape =
   { label: _, delay: _, count: _, payload: _, ports: _, holders: _, maybe: _, anything: _, flag: _, note: _ }
     <$> field "label" _.label string "a string"
     <*> field "delay" _.delay (notNegative 0.0 "negative-delay" number) "never in the past"
@@ -169,6 +172,35 @@ rename = H.endpoint "rename" "Rename a thing." H.Post
   (H.json (recordOf "done" ({ ok: _ } <$> field "ok" _.ok boolean "true")))
   [ H.failure 404 "no such thing" (recordOf "a problem" ({ error: _ } <$> field "error" _.error string "why"))
   , H.failure 409 "too many" (recordOf "a count" ({ count: _ } <$> field "count" _.count (within "big" 0 9 whole) "how many"))
+  ]
+
+-- | A description and values of its type: the corpus of the round-trip
+-- | law.
+newtype Sample = Sample (forall z. (forall a. Eq a => String -> Value a -> Array a -> z) -> z)
+
+sample :: forall a. Eq a => String -> Value a -> Array a -> Sample
+sample name value examples = Sample \use -> use name value examples
+
+samples :: Array Sample
+samples =
+  [ sample "string" string [ "", "a", "Café ♪", "\"quoted\"" ]
+  , sample "boolean" boolean [ true, false ]
+  , sample "number" number [ 0.0, -1.5, 1.0e300 ]
+  , sample "whole" whole [ 0, -1, 2147483647 ]
+  , sample "float32" float32 [ 0.5 ]
+  , sample "int64" int64 [ 1794326400000000.0, -1.0 ]
+  , sample "anyJson" anyJson [ Json.jsonNull, Json.fromArray [ Json.fromString "x" ] ]
+  , sample "nullable" (nullable whole) [ Nothing, Just 3 ]
+  , sample "nullable-record" (nullable port) [ Nothing, Just { id: "a", name: "b" } ]
+  , sample "array" (arrayOf string) [ [], [ "a", "b" ] ]
+  , sample "table" (tableOf number) [ [], [ Tuple "a" 1.0, Tuple "b" 2.0 ] ]
+  , sample "byte" byte [ 0, 255 ]
+  , sample "bytes" bytes [ [ 1 ], [ 0, 255 ] ]
+  , sample "within" (within "x" 1 16 whole) [ 1, 16 ]
+  , sample "notNegative" (notNegative 0.0 "y" number) [ 0.0, 3.5 ]
+  , sample "record" port [ { id: "", name: "n" } ]
+  , sample "nested" nested [ { outer: [] }, { outer: [ Tuple "a" [ { inner: Just 3 }, { inner: Nothing } ] ] } ]
+  , sample "everything" (recordOf "everything" everythingShape) [ example, example { note = Nothing, maybe = Just 2.5 } ]
   ]
 
 lines :: Array String

@@ -24,6 +24,7 @@ package:
   test:
     main: Test.Main
     dependencies:
+      - bifunctors
       - console
       - effect
       - exceptions

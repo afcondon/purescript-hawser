@@ -20,6 +20,7 @@ import Hawser.Json as J
 import Hawser.Message (Message, field, message, openRecordOf, optional, recordOf)
 import Hawser.OpenApi as OpenApi
 import Hawser.Osc as O
+import Test.Described as Described
 import Test.Golden as Golden
 import Test.Golden.Expected as Expected
 import Hawser.Value (Value, fromText, toText, arrayOf, boolean, bytes, finite, float32, int64, notNegative, number, string, such, tableOf, whole)
@@ -231,8 +232,8 @@ main = do
             ) == Just [ "post" ]
           )
   for_ failures \failure -> log ("FAIL  " <> failure)
-  let golden = goldenFailures
-  for_ golden \failure -> log ("FAIL  golden: " <> failure)
+  let golden = map ("golden: " <> _) goldenFailures <> Described.failures
+  for_ golden \failure -> log ("FAIL  " <> failure)
   log
     ( show (Array.length jsonCases) <> " mechanical JSON cases, " <> show (Array.length oscCases)
         <> " mechanical OSC cases; "

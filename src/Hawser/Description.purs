@@ -29,6 +29,7 @@
 -- | Count the fields a value holds, records within records included:
 -- |
 -- | ```purescript
+-- | newtype Count :: Type -> Type
 -- | newtype Count a = Count Int
 -- |
 -- | counting :: Interpreter Count
