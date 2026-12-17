@@ -26,6 +26,9 @@ module Hawser.Osc
   , mechanical
   , Kind
   , kind
+  , kindName
+  , kindTags
+  , kindRow
   , decodeAny
   , tags
   , values
@@ -202,6 +205,17 @@ newtype Kind sum = Kind
 kind :: forall r sum. Message r -> (r -> sum) -> Kind sum
 kind described construct = Kind
   { name: messageName described, tags: tags described, row: Document.row described, read: decode described >>> map construct }
+
+kindName :: forall sum. Kind sum -> String
+kindName (Kind described) = described.name
+
+-- | The type tags, without the comma.
+kindTags :: forall sum. Kind sum -> String
+kindTags (Kind described) = described.tags
+
+-- | Its row in a document's table.
+kindRow :: forall sum. Kind sum -> String
+kindRow (Kind described) = described.row
 
 -- | Read a packet as one of several kinds: the first that does not say
 -- | `Other`.
