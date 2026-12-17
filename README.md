@@ -154,7 +154,7 @@ spago test          # JavaScript
 beam/check.sh       # purerl: builds, compiles the Erlang, runs Beam.Check on the BEAM
 ```
 
-Both run the same golden corpus (`test/Test/Golden.purs`): 139 lines of
+Both run the same golden corpus (`test/Test/Golden.purs`): 127 lines of
 what Hawser writes and decides, frozen in `test/Test/Golden/Expected.purs`
 from the code as it was before the description became data. A change to
 any wire shows up there as a line that differs. Both also run
