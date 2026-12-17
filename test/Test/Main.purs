@@ -20,6 +20,8 @@ import Hawser.Json as J
 import Hawser.Message (Message, field, message, openRecordOf, optional, recordOf)
 import Hawser.OpenApi as OpenApi
 import Hawser.Osc as O
+import Test.Golden as Golden
+import Test.Golden.Expected as Expected
 import Hawser.Value (Value, fromText, toText, arrayOf, boolean, bytes, finite, float32, int64, notNegative, number, string, such, tableOf, whole)
 
 type Port = { id :: String, name :: String }
@@ -229,14 +231,19 @@ main = do
             ) == Just [ "post" ]
           )
   for_ failures \failure -> log ("FAIL  " <> failure)
+  let golden = goldenFailures
+  for_ golden \failure -> log ("FAIL  golden: " <> failure)
   log
     ( show (Array.length jsonCases) <> " mechanical JSON cases, " <> show (Array.length oscCases)
         <> " mechanical OSC cases; "
         <> show (Array.length failures)
         <> " failures"
     )
-  unless (Array.null failures) (throw "Hawser disagrees with its own cases")
+  unless (Array.null failures && Array.null golden) (throw "Hawser disagrees with its own cases")
   where
+  goldenFailures =
+    (if Array.length Golden.lines == Array.length Expected.lines then [] else [ "the corpus has " <> show (Array.length Golden.lines) <> " lines, not " <> show (Array.length Expected.lines) ])
+      <> Array.catMaybes (Array.zipWith (\got wanted -> if got == wanted then Nothing else Just ("was " <> wanted <> "\n          is  " <> got)) Golden.lines Expected.lines)
   expect label holds = if holds then [] else [ label ]
   growing :: Value { id :: String, note :: Maybe String }
   growing = openRecordOf "a record that may grow" $ { id: _, note: _ }
