@@ -7,9 +7,12 @@
           "dependencies": [
             "argonaut-core",
             "arrays",
+            "bifunctors",
+            "const",
             "either",
             "hawser",
             "maybe",
+            "newtype",
             "prelude",
             "strings",
             "tuples"

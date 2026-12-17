@@ -10,7 +10,10 @@ package:
     - tuples
     - argonaut-core
     - hawser
+    - bifunctors
+    - const
     - maybe
+    - newtype
     - strings
 workspace:
   packageSet:

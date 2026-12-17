@@ -14,6 +14,7 @@ import Hawser.Message (Message, field, message)
 import Hawser.Osc as O
 import Hawser.Value (bytes, finite, float32, int64, number, string, tableOf, whole)
 import Data.Maybe (Maybe(..))
+import Test.Described as Described
 import Test.Golden as Golden
 import Test.Golden.Expected as Expected
 
@@ -92,6 +93,7 @@ failures =
       (O.decode tick (O.header tick <> [ 127, 240, 0, 0, 0, 0, 0, 0 ]) == O.Refuse "non-finite-value")
     -- The same corpus the JavaScript test holds to the same lines.
     <> expect ("the golden corpus has " <> show (Array.length Golden.lines) <> " lines") (Array.length Golden.lines == Array.length Expected.lines)
+    <> Described.failures
     <> Array.catMaybes (Array.zipWith (\got wanted -> if got == wanted then Nothing else Just ("golden: was " <> wanted <> "\n      is  " <> got)) Golden.lines Expected.lines)
   where
   written = Json.stringify (J.encode "t" sent example)
