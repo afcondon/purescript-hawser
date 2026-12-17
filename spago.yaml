@@ -9,7 +9,7 @@ package:
     and the mechanical test cases, for tagged JSON and for fixed-layout OSC.
     Builds on JavaScript and on the BEAM.
   publish:
-    version: 0.1.0
+    version: 0.1.1
     license: MIT
     location:
       githubOwner: afcondon

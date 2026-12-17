@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
+
+No change to the `hawser` package's code.
 
 - `hawser-fetch` left this repository for its own,
-  `afcondon/purescript-hawser-fetch`, with its history. The `hawser`
-  package is unchanged.
+  `afcondon/purescript-hawser-fetch`, with its history.
+- README: where it is used names projects and modules, not paths.
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
 The first version meant for the registry. Against the unpublished Hawser
 of 2026-11-16 (67366c0), what takers write against:
