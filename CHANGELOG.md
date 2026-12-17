@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `hawser-fetch` left this repository for its own,
+  `afcondon/purescript-hawser-fetch`, with its history. The `hawser`
+  package is unchanged.
+
 ## 0.1.0 (unreleased)
 
 The first version meant for the registry. Against the unpublished Hawser

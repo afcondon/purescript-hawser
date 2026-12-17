@@ -80,6 +80,7 @@ the list fails a round-trip test.
   `WrongMethod` or `Other`), the answer (`respond`), what a client makes of
   an answer (`outcome`), a table row, and an OpenAPI 3.0 document
   (`Hawser.OpenApi.document`). It opens no socket: a request is plain data.
+  `hawser-fetch` sends one with the platform's `fetch`.
 
 ## Field values
 
@@ -183,9 +184,10 @@ version without changing a byte of the vector files.
 
 ## What the registry package covers
 
-- `hawser` is the root package and the one in the registry.
-  `hawser-fetch` (`fetch/`) shares this repository and is not published:
-  take it by path until it has a repository of its own.
+- `hawser` is the only package in this repository. The client that asks
+  a described HTTP operation with the platform's `fetch` is
+  [`hawser-fetch`](https://github.com/afcondon/purescript-hawser-fetch),
+  a package of its own because it is JavaScript only.
 - On the BEAM, `argonaut-core` and `foreign-object` come from ports that
   are not yet published. The registry release is a JavaScript release;
   purerl users still need those ports.
