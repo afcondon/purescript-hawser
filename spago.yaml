@@ -1,5 +1,6 @@
 # Hawser: a wire between two programs, described once as a PureScript value.
-# See README.md. Working name; nothing depends on it yet outside tests.
+# See README.md. The publish block is prepared, not used: nothing has been
+# published, and the name is still to be settled (README, "The name").
 package:
   name: hawser
   description: >
@@ -7,20 +8,27 @@ package:
     From that one value come the encoder, a strict decoder, a document row
     and the mechanical test cases, for tagged JSON and for fixed-layout OSC.
     Builds on JavaScript and on the BEAM.
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: afcondon
+      githubRepo: purescript-hawser
   dependencies:
-    - argonaut-core
-    - arrays
-    - const
-    - either
-    - foldable-traversable
-    - foreign-object
-    - integers
-    - maybe
-    - newtype
-    - numbers
-    - prelude
-    - strings
-    - tuples
+    - argonaut-core: ">=7.0.0 <8.0.0"
+    - arrays: ">=7.3.0 <8.0.0"
+    - const: ">=6.0.0 <7.0.0"
+    - control: ">=6.0.0 <7.0.0"
+    - either: ">=6.1.0 <7.0.0"
+    - foldable-traversable: ">=6.0.0 <7.0.0"
+    - foreign-object: ">=4.1.0 <5.0.0"
+    - integers: ">=6.0.0 <7.0.0"
+    - maybe: ">=6.0.0 <7.0.0"
+    - newtype: ">=5.0.0 <6.0.0"
+    - numbers: ">=9.0.1 <10.0.0"
+    - prelude: ">=6.0.2 <7.0.0"
+    - strings: ">=6.0.1 <7.0.0"
+    - tuples: ">=7.0.0 <8.0.0"
   test:
     main: Test.Main
     dependencies:
